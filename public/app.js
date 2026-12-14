@@ -70,7 +70,7 @@ const state = {
 };
 
 const ONION_PICKS = [
-  { name: "DuckDuckGo", url: "http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/", tag: "DD" },
+  { name: "DuckDuckGo", url: "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/lite/", tag: "DD" },
   { name: "Tor Project", url: "http://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/", tag: "TP" },
   { name: "Proton Mail", url: "http://protonmailrmez3lotccipshtkleegetolb73fuirgj7r4o4vfu7ozyd.onion/", tag: "PM" },
   { name: "BBC News", url: "http://bbcnewsd73hkzno2ini43t4gblxvycyac5aw4gnv7t2rccijh7745uqd.onion/", tag: "BB" },
@@ -154,7 +154,7 @@ function proxySrc(url) {
 }
 
 function searchUrl(query) {
-  return `http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/html/?q=${encodeURIComponent(
+  return `https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/lite/?q=${encodeURIComponent(
     query,
   )}`;
 }
