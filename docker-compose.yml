@@ -1,0 +1,21 @@
+services:
+  onion-playground:
+    build: .
+    container_name: onion-playground
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      TOR_MOCK: "0"
+    volumes:
+      - onion-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 45s
+
+volumes:
+  onion-data:

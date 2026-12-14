@@ -1,0 +1,22 @@
+{
+  "name": "onion-playground",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tor onion service builder and anonymous web client",
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "dev": "TOR_MOCK=1 bun --watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build public/app.js --target=browser --outfile .cache/app.build.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "@types/qrcode": "^1.5.5",
+    "typescript": "^5.7.3"
+  }
+}
