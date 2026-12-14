@@ -126,10 +126,19 @@ function keepFormTarget(html: string): string {
   });
 }
 
-/** Point root-absolute paths inside a script at the path proxy. */
+/** Point absolute addresses inside a script at the path proxy. */
 export function rewriteScript(source: string, scriptUrl: string, safe: boolean): string {
   const host = new URL(scriptUrl).host;
-  return source.replace(/(["'])(\/(?!\/)[^"'\s\\]{1,300})\1/g, (match, quote: string, path: string) => {
+  const withFull = source.replace(/(["'])(https?:\/\/[^"'\s\\]{3,300})\1/g, (match, quote: string, url: string) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.pathname.startsWith("/p/") && parsed.host === host) return match;
+      return `${quote}${pathProxyUrl(parsed.toString(), true)}${quote}`;
+    } catch {
+      return match;
+    }
+  });
+  return withFull.replace(/(["'])(\/(?!\/)[^"'\s\\]{1,300})\1/g, (match, quote: string, path: string) => {
     if (path.startsWith("/p/")) return match;
     try {
       const absolute = new URL(path, scriptUrl);
