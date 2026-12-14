@@ -44,7 +44,7 @@ import { config } from "./config";
 import { mimeFor } from "./mime";
 import { TEMPLATES, templateById } from "./sites/templates";
 import { PALETTES } from "./sites/theme";
-import { pageTitle, rewriteCss, rewriteHtml } from "./tor/rewrite";
+import { pageTitle, pathProxyUrl, rewriteCss, rewriteHtml } from "./tor/rewrite";
 import { torFetch } from "./tor/fetch";
 import { tor } from "./tor/manager";
 import { escapeHtml, fail, formatBytes, json, normalizeUrl, now } from "./util";
@@ -474,20 +474,46 @@ route("GET", "/api/assets/:id", ({ params }) => {
 
 /* -------------------------------- proxy -------------------------------- */
 
+/** Read /p/<scheme>/<host><path>?<query> into a target address. */
+function pathProxyTarget(url: URL): { target: string; safe: boolean } | null {
+  const rest = url.pathname.slice(3);
+  const schemeEnd = rest.indexOf("/");
+  if (schemeEnd < 0) return null;
+  const scheme = rest.slice(0, schemeEnd);
+  if (scheme !== "http" && scheme !== "https") return null;
+  const afterScheme = rest.slice(schemeEnd + 1);
+  const hostEnd = afterScheme.indexOf("/");
+  const host = hostEnd < 0 ? afterScheme : afterScheme.slice(0, hostEnd);
+  if (!host || host.includes("..") || !host.includes(".")) return null;
+  const path = hostEnd < 0 ? "/" : afterScheme.slice(hostEnd);
+  const params = new URLSearchParams(url.search);
+  const safe = params.get("safe") !== "0";
+  params.delete("safe");
+  const query = params.toString();
+  return { target: `${scheme}://${host}${path}${query ? `?${query}` : ""}`, safe };
+}
+
 export async function handleProxy(req: Request, url: URL): Promise<Response> {
+  const pathTarget = url.pathname.startsWith("/p/") ? pathProxyTarget(url) : null;
   let target: string;
+  let safe: boolean;
   try {
-    target = normalizeUrl(url.searchParams.get("u") ?? "");
+    if (pathTarget) {
+      target = normalizeUrl(pathTarget.target);
+      safe = pathTarget.safe;
+    } else {
+      target = normalizeUrl(url.searchParams.get("u") ?? "");
+      safe = url.searchParams.get("safe") !== "0";
+    }
   } catch (error) {
     return fail(400, error instanceof Error ? error.message : "That address is not allowed");
   }
 
-  const safe = url.searchParams.get("safe") !== "0";
   const method = req.method === "POST" ? "POST" : "GET";
 
   // Fields from a submitted GET form belong to the target page, not to the proxy.
   const extra = [...url.searchParams].filter(([key]) => key !== "u" && key !== "safe");
-  if (method === "GET" && extra.length) {
+  if (!pathTarget && method === "GET" && extra.length) {
     const next = new URL(target);
     for (const [key, value] of extra) next.searchParams.append(key, value);
     target = next.toString();
@@ -527,7 +553,11 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
     // absolute http Location is blocked as mixed content inside the https page.
     return new Response(null, {
       status: 302,
-      headers: { location: `/proxy?u=${encodeURIComponent(next)}${safe ? "" : "&safe=0"}` },
+      headers: {
+        location: pathTarget
+          ? pathProxyUrl(next, safe)
+          : `/proxy?u=${encodeURIComponent(next)}${safe ? "" : "&safe=0"}`,
+      },
     });
   }
 
@@ -620,7 +650,7 @@ export async function handleApi(req: Request): Promise<Response> {
     return fail(403, "That request came from another origin");
   }
 
-  if (pathname === "/proxy") {
+  if (pathname === "/proxy" || pathname.startsWith("/p/")) {
     if (!authed) return fail(401, "Sign in to browse");
     try {
       return await handleProxy(req, url);

@@ -4,6 +4,17 @@ export function proxiedUrl(url: string, safe: boolean): string {
   return `/proxy?u=${encodeURIComponent(url)}${safe ? "" : "&safe=0"}`;
 }
 
+/**
+ * A path-style address for one file. Scripts that build their own URLs from the
+ * current path stay inside the proxy, which a query string cannot do.
+ */
+export function pathProxyUrl(url: string, safe: boolean): string {
+  const parsed = new URL(url);
+  const search = parsed.search.replace(/^\?/, "");
+  const query = search ? `?${search}${safe ? "" : "&safe=0"}` : safe ? "" : "?safe=0";
+  return `/p/${parsed.protocol.replace(":", "")}/${parsed.host}${parsed.pathname}${query}`;
+}
+
 function resolve(raw: string, base: string): string | null {
   const value = raw.trim();
   if (!value) return null;
@@ -71,6 +82,15 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
     const target = resolve(value, pageUrl);
     return target ? `url("${proxiedUrl(target, options.safe)}")` : match;
   });
+
+  out = out.replace(
+    /\bdata-main\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (match, _quoted: string, doubleQuoted?: string, singleQuoted?: string, bare?: string) => {
+      const target = resolve(doubleQuoted ?? singleQuoted ?? bare ?? "", pageUrl);
+      // Keep this path clean: require.js builds every later module from it.
+      return target ? `data-main="${pathProxyUrl(target, true)}"` : match;
+    },
+  );
 
   out = keepFormTarget(out);
 

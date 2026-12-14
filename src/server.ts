@@ -44,7 +44,7 @@ async function adminFetch(req: Request): Promise<Response> {
     return json({ ok: true, version: config.version, tor: tor.state.connected, mock: config.mock });
   }
 
-  if (pathname.startsWith("/api/") || pathname === "/proxy") {
+  if (pathname.startsWith("/api/") || pathname === "/proxy" || pathname.startsWith("/p/")) {
     return harden(await handleApi(req));
   }
 
