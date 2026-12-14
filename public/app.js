@@ -70,7 +70,7 @@ const state = {
 };
 
 const ONION_PICKS = [
-  { name: "DuckDuckGo", url: "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/lite/", tag: "DD" },
+
   { name: "Tor Project", url: "http://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/", tag: "TP" },
   { name: "Proton Mail", url: "http://protonmailrmez3lotccipshtkleegetolb73fuirgj7r4o4vfu7ozyd.onion/", tag: "PM" },
   { name: "BBC News", url: "http://bbcnewsd73hkzno2ini43t4gblxvycyac5aw4gnv7t2rccijh7745uqd.onion/", tag: "BB" },
@@ -154,7 +154,7 @@ function proxySrc(url) {
 }
 
 function searchUrl(query) {
-  return `https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/lite/?q=${encodeURIComponent(
+  return `https://marginalia-search.com/search?query=${encodeURIComponent(
     query,
   )}`;
 }
@@ -709,7 +709,7 @@ function renderStartPage() {
     </button>`;
   return `<div class="start">
     <h2>Where to?</h2>
-    <p class="lead">Type an address above, or start with a known onion service. Search goes to DuckDuckGo's onion.</p>
+    <p class="lead">Type an address above, or start with a known onion service. Search uses Marginalia.</p>
     <div class="start-grid">
       <section class="start-section">
         <h3>Onion picks</h3>

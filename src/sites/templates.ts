@@ -142,7 +142,7 @@ A short list of places worth a visit.
 
 ## Reading
 
-- [DuckDuckGo](https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/lite/) — search without a profile
+- [Marginalia](https://marginalia-search.com/) — independent search that works over Tor
 - [Proton Mail](https://protonmailrmez3lotccipshtkleegetolb73fuirgj7r4o4vfu7ozyd.onion/) — encrypted mail
 - [BBC News](http://bbcnewsd73hkzno2ini43t4gblxvycyac5aw4gnv7t2rccijh7745uqd.onion/) — world news
 
