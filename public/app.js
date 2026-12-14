@@ -63,7 +63,7 @@ const state = {
   editor: null,
   editorDirty: false,
   showQr: false,
-  browse: { url: "", safe: true, loading: false, bookmarks: [], history: [] },
+  browse: { url: "", safe: false, loading: false, bookmarks: [], history: [] },
   activity: [],
   confirm: null,
   busy: false,
