@@ -99,13 +99,6 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
 
   out = keepFormTarget(out);
 
-  // TEMP DEBUG: record the file and line of every page error so it can be read back.
-  if (!options.safe) {
-    const trap =
-      '<script>window.__proxyErrors=[];window.addEventListener("error",function(e){try{window.__proxyErrors.push({message:e.message,file:e.filename,line:e.lineno,column:e.colno,stack:(e.error&&e.error.stack)||""});}catch(x){}},true);</script>';
-    if (/<head[^>]*>/i.test(out)) out = out.replace(/<head[^>]*>/i, (tag) => tag + trap);
-  }
-
   return out;
 }
 
@@ -147,6 +140,9 @@ export function rewriteScript(source: string, scriptUrl: string, safe: boolean):
   });
   return withFull.replace(/(["'])(\/(?!\/)[^"'\s\\]{1,300})\1/g, (match, quote: string, path: string) => {
     if (path.startsWith("/p/")) return match;
+    // A path starts with a word, or is the bare root with a query. This keeps
+    // regular expressions such as /\"/g from being mistaken for a path.
+    if (!/^\/[A-Za-z0-9_-]{2,}(\/|\.)/.test(path) && !path.startsWith("/?")) return match;
     try {
       const absolute = new URL(path, scriptUrl);
       if (absolute.host !== host) return match;
