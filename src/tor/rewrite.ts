@@ -121,6 +121,22 @@ function keepFormTarget(html: string): string {
   });
 }
 
+/** Point root-absolute paths inside a script at the path proxy. */
+export function rewriteScript(source: string, scriptUrl: string, safe: boolean): string {
+  const host = new URL(scriptUrl).host;
+  return source.replace(/(["'])(\/(?!\/)[^"'\s\\]{1,300})\1/g, (match, quote: string, path: string) => {
+    if (path.startsWith("/p/")) return match;
+    try {
+      const absolute = new URL(path, scriptUrl);
+      if (absolute.host !== host) return match;
+      // No safe flag: require.js appends ".js" to this text, and a query would land after it.
+      return `${quote}${pathProxyUrl(absolute.toString(), true)}${quote}`;
+    } catch {
+      return match;
+    }
+  });
+}
+
 export function rewriteCss(css: string, pageUrl: string, safe: boolean): string {
   let out = css.replace(/@import\s+(?:url\()?\s*(['"]?)([^)'";]+)\1\s*\)?/gi, (match, _quote, value: string) => {
     const target = resolve(value, pageUrl);

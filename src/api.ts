@@ -44,7 +44,7 @@ import { config } from "./config";
 import { mimeFor } from "./mime";
 import { TEMPLATES, templateById } from "./sites/templates";
 import { PALETTES } from "./sites/theme";
-import { pageTitle, pathProxyUrl, rewriteCss, rewriteHtml } from "./tor/rewrite";
+import { pageTitle, pathProxyUrl, rewriteCss, rewriteHtml, rewriteScript } from "./tor/rewrite";
 import { torFetch } from "./tor/fetch";
 import { tor } from "./tor/manager";
 import { escapeHtml, fail, formatBytes, json, normalizeUrl, now } from "./util";
@@ -588,6 +588,18 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
     return new Response(rewriteCss(css, target, safe), {
       status: response.status,
       headers: { ...extraHeaders, "content-type": "text/css; charset=utf-8" },
+    });
+  }
+
+  if (/javascript|ecmascript/.test(responseType)) {
+    const source = await response.text();
+    if (source.length > config.maxProxyBytes) return fail(413, "That script is too large to open");
+    return new Response(rewriteScript(source, target, safe), {
+      status: response.status,
+      headers: {
+        ...extraHeaders,
+        "content-type": response.headers.get("content-type") ?? "text/javascript; charset=utf-8",
+      },
     });
   }
 
