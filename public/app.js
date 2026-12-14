@@ -1290,7 +1290,10 @@ document.addEventListener("click", (event) => {
   if (!handler) return;
   event.preventDefault();
   event.stopPropagation();
-  Promise.resolve(guard(handler)(element, event)).catch(() => {});
+  // A handler that waits for a dialog holds the busy lock. Dialog buttons must
+  // still answer it, or the dialog can never close.
+  const answersDialog = action === "confirm-yes" || action === "confirm-no" || action === "modal-close";
+  Promise.resolve(answersDialog ? handler(element, event) : guard(handler)(element, event)).catch(() => {});
 });
 
 document.addEventListener("submit", (event) => {
