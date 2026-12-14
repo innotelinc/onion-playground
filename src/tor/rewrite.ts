@@ -154,6 +154,41 @@ export function rewriteScript(source: string, scriptUrl: string, safe: boolean):
   });
 }
 
+/** A proxied path can end up inside another target when scripts join base and path. */
+export function unwrapTarget(value: string): string {
+  let current = value;
+  for (let i = 0; i < 3; i += 1) {
+    try {
+      const parsed = new URL(current);
+      const match = /^\/+(?:p\/)?(https?)\/([^/]+)(\/.*)?$/.exec(parsed.pathname);
+      if (!match) break;
+      current = `${match[1]}://${match[2]}${match[3] ?? "/"}${parsed.search}`;
+    } catch {
+      break;
+    }
+  }
+  return current;
+}
+
+/** Read /p/<scheme>/<host><path>?<query> into a target address. */
+export function pathProxyTarget(url: URL): { target: string; safe: boolean } | null {
+  const rest = url.pathname.slice(3);
+  const schemeEnd = rest.indexOf("/");
+  if (schemeEnd < 0) return null;
+  const scheme = rest.slice(0, schemeEnd);
+  if (scheme !== "http" && scheme !== "https") return null;
+  const afterScheme = rest.slice(schemeEnd + 1);
+  const hostEnd = afterScheme.indexOf("/");
+  const host = hostEnd < 0 ? afterScheme : afterScheme.slice(0, hostEnd);
+  if (!host || host.includes("..") || !host.includes(".")) return null;
+  const path = hostEnd < 0 ? "/" : afterScheme.slice(hostEnd);
+  const params = new URLSearchParams(url.search);
+  const safe = params.get("safe") !== "0";
+  params.delete("safe");
+  const query = params.toString();
+  return { target: `${scheme}://${host}${path}${query ? `?${query}` : ""}`, safe };
+}
+
 export function rewriteCss(css: string, pageUrl: string, safe: boolean): string {
   let out = css.replace(/@import\s+(?:url\()?\s*(['"]?)([^)'";]+)\1\s*\)?/gi, (match, _quote, value: string) => {
     const target = resolve(value, pageUrl);

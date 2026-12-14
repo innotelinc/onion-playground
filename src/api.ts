@@ -44,7 +44,15 @@ import { config } from "./config";
 import { mimeFor } from "./mime";
 import { TEMPLATES, templateById } from "./sites/templates";
 import { PALETTES } from "./sites/theme";
-import { pageTitle, pathProxyUrl, rewriteCss, rewriteHtml, rewriteScript } from "./tor/rewrite";
+import {
+  pageTitle,
+  pathProxyTarget,
+  pathProxyUrl,
+  rewriteCss,
+  rewriteHtml,
+  rewriteScript,
+  unwrapTarget,
+} from "./tor/rewrite";
 import { torFetch } from "./tor/fetch";
 import { tor } from "./tor/manager";
 import { escapeHtml, fail, formatBytes, json, normalizeUrl, now } from "./util";
@@ -473,41 +481,6 @@ route("GET", "/api/assets/:id", ({ params }) => {
 });
 
 /* -------------------------------- proxy -------------------------------- */
-
-/** A proxied path can end up inside another target when scripts join base and path. */
-function unwrapTarget(value: string): string {
-  let current = value;
-  for (let i = 0; i < 3; i += 1) {
-    try {
-      const parsed = new URL(current);
-      const match = /^\/+(?:p\/)?(https?)\/([^/]+)(\/.*)?$/.exec(parsed.pathname);
-      if (!match) break;
-      current = `${match[1]}://${match[2]}${match[3] ?? "/"}${parsed.search}`;
-    } catch {
-      break;
-    }
-  }
-  return current;
-}
-
-/** Read /p/<scheme>/<host><path>?<query> into a target address. */
-function pathProxyTarget(url: URL): { target: string; safe: boolean } | null {
-  const rest = url.pathname.slice(3);
-  const schemeEnd = rest.indexOf("/");
-  if (schemeEnd < 0) return null;
-  const scheme = rest.slice(0, schemeEnd);
-  if (scheme !== "http" && scheme !== "https") return null;
-  const afterScheme = rest.slice(schemeEnd + 1);
-  const hostEnd = afterScheme.indexOf("/");
-  const host = hostEnd < 0 ? afterScheme : afterScheme.slice(0, hostEnd);
-  if (!host || host.includes("..") || !host.includes(".")) return null;
-  const path = hostEnd < 0 ? "/" : afterScheme.slice(hostEnd);
-  const params = new URLSearchParams(url.search);
-  const safe = params.get("safe") !== "0";
-  params.delete("safe");
-  const query = params.toString();
-  return { target: `${scheme}://${host}${path}${query ? `?${query}` : ""}`, safe };
-}
 
 export async function handleProxy(req: Request, url: URL): Promise<Response> {
   const pathTarget = url.pathname.startsWith("/p/") ? pathProxyTarget(url) : null;
