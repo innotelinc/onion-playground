@@ -92,6 +92,11 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
     },
   );
 
+  out = out.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (match, attrs: string, body: string) => {
+    if (/\bsrc\s*=/i.test(attrs)) return match;
+    return `<script${attrs}>${rewriteScript(body, pageUrl, options.safe)}</script>`;
+  });
+
   out = keepFormTarget(out);
 
   return out;
