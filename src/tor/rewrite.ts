@@ -72,7 +72,33 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
     return target ? `url("${proxiedUrl(target, options.safe)}")` : match;
   });
 
+  out = keepFormTarget(out);
+
   return out;
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/**
+ * A GET form replaces the query of its action, which would drop `u` and `safe`.
+ * Point the form at /proxy and pass the target in hidden fields instead.
+ */
+function keepFormTarget(html: string): string {
+  return html.replace(/<form\b[^>]*>/gi, (tag) => {
+    const method = /\bmethod\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase() ?? "get";
+    if (method !== "get") return tag;
+    const action = /\baction\s*=\s*"([^"]*)"/i.exec(tag)?.[1];
+    if (!action || !action.startsWith("/proxy?")) return tag;
+    const params = new URLSearchParams(action.slice(action.indexOf("?") + 1));
+    const target = params.get("u");
+    if (!target) return tag;
+    const hidden =
+      `<input type="hidden" name="u" value="${escapeAttr(target)}">` +
+      (params.get("safe") === "0" ? '<input type="hidden" name="safe" value="0">' : "");
+    return `${tag.replace(/\baction\s*=\s*"[^"]*"/i, 'action="/proxy"')}${hidden}`;
+  });
 }
 
 export function rewriteCss(css: string, pageUrl: string, safe: boolean): string {
