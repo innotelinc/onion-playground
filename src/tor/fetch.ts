@@ -1,4 +1,5 @@
 import { config } from "../config";
+import { socksHttpRequest } from "./socks";
 
 export type ProxyOptions = {
   method?: string;
@@ -18,14 +19,15 @@ export async function torFetch(url: string, options: ProxyOptions = {}): Promise
     );
   }
 
-  const { timeoutMs = 45_000, ...rest } = options;
+  const { timeoutMs = 45_000, method = "GET", headers, body } = options;
+  let payload: Uint8Array | null = null;
 
-  return fetch(url, {
-    ...rest,
-    redirect: rest.redirect ?? "manual",
-    signal: AbortSignal.timeout(timeoutMs),
-    proxy: `socks5://${config.tor.socksHost}:${config.tor.socksPort}`,
-    // Do not forward the admin cookie to the destination.
-    credentials: "omit",
-  } as RequestInit);
+  if (body !== null && body !== undefined) {
+    if (typeof body === "string") payload = new TextEncoder().encode(body);
+    else if (body instanceof Uint8Array) payload = body;
+    else if (body instanceof ArrayBuffer) payload = new Uint8Array(body);
+    else payload = new Uint8Array(await new Response(body).arrayBuffer());
+  }
+
+  return socksHttpRequest(new URL(url), { method, headers, body: payload, timeoutMs });
 }

@@ -25,12 +25,20 @@ export interface OnionBackend {
   info(): Promise<TorInfo>;
 }
 
+export type TorControlOptions = {
+  host?: string;
+  port?: number;
+  cookiePath?: string;
+  password?: string;
+};
+
 /** Talks to the Tor daemon control port (protocol 1). */
 export class TorControl implements OnionBackend {
   connected = false;
   lastError = "";
   events: string[] = [];
 
+  private readonly endpoint: Required<TorControlOptions>;
   private socket: Socket | null = null;
   private buffer = "";
   private ticket = 0;
@@ -44,17 +52,26 @@ export class TorControl implements OnionBackend {
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
+  constructor(options: TorControlOptions = {}) {
+    this.endpoint = {
+      host: options.host ?? config.tor.controlHost,
+      port: options.port ?? config.tor.controlPort,
+      cookiePath: options.cookiePath ?? config.tor.cookiePath,
+      password: options.password ?? config.tor.controlPassword,
+    };
+  }
+
   async connect(): Promise<void> {
     if (this.connected && this.socket) return;
 
     await new Promise<void>((resolve, reject) => {
       const socket = createConnection({
-        host: config.tor.controlHost,
-        port: config.tor.controlPort,
+        host: this.endpoint.host,
+        port: this.endpoint.port,
       });
       const timer = setTimeout(() => {
         socket.destroy();
-        reject(new Error(`Tor control port ${config.tor.controlHost}:${config.tor.controlPort} did not answer`));
+        reject(new Error(`Tor control port ${this.endpoint.host}:${this.endpoint.port} did not answer`));
       }, 10_000);
 
       socket.once("error", (error) => {
@@ -168,7 +185,7 @@ export class TorControl implements OnionBackend {
     if (protocol.code !== 250) throw new Error("Tor control port did not accept PROTOCOLINFO");
     const joined = protocol.lines.join(" ");
 
-    let cookiePath = config.tor.cookiePath;
+    let cookiePath = this.endpoint.cookiePath;
     const cookieMatch = /COOKIEFILE="((?:\\.|[^"])*)"/.exec(joined);
     if (!cookiePath && cookieMatch?.[1]) cookiePath = cookieMatch[1].replace(/\\(.)/g, "$1");
 
@@ -182,8 +199,8 @@ export class TorControl implements OnionBackend {
       }
     }
 
-    if (config.tor.controlPassword) {
-      const escaped = config.tor.controlPassword.replace(/(["\\])/g, "\\$1");
+    if (this.endpoint.password) {
+      const escaped = this.endpoint.password.replace(/(["\\])/g, "\\$1");
       const reply = await this.command(`AUTHENTICATE "${escaped}"`);
       if (reply.code === 250) return;
     }

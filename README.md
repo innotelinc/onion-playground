@@ -86,6 +86,7 @@ The container starts Tor itself, on `127.0.0.1:9050` (SOCKS) and `127.0.0.1:9051
 - Tor maps `Port=80` and `Port=443` of each onion service to `127.0.0.1:PUBLIC_PORT`. The `Host` header tells the app which site to serve.
 - Onion services are created through the control port with `ADD_ONION NEW:ED25519-V3 Flags=Detach`. Detach keeps the service up if the app disconnects.
 - Browsing uses the SOCKS proxy and rewrites links, forms, CSS and images through `/proxy?u=...`. Responses get a strict Content Security Policy.
+- Bun's `fetch` speaks only HTTP proxies, so the server has a small SOCKS5 client (`src/tor/socks.ts`). It sends the host name through SOCKS, so Tor resolves `.onion` names and DNS never sees them.
 - Live sites are checked through Tor every 5 minutes, and on demand from the site panel.
 
 ## Security model

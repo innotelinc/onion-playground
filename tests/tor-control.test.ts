@@ -66,13 +66,12 @@ const server = createServer((socket) => {
 });
 
 let TorControl: typeof import("../src/tor/control").TorControl;
+let controlOptions: { host: string; port: number; cookiePath: string };
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  process.env.TOR_CONTROL_HOST = "127.0.0.1";
-  process.env.TOR_CONTROL_PORT = String(port);
-  process.env.TOR_COOKIE_PATH = cookiePath;
+  controlOptions = { host: "127.0.0.1", port, cookiePath };
   TorControl = (await import("../src/tor/control")).TorControl;
 });
 
@@ -82,7 +81,7 @@ afterAll(() => {
 });
 
 test("authenticates with the control cookie and reads status", async () => {
-  const control = new TorControl();
+  const control = new TorControl(controlOptions);
   await control.connect();
   expect(control.connected).toBe(true);
 
@@ -98,7 +97,7 @@ test("authenticates with the control cookie and reads status", async () => {
 });
 
 test("creates and restores a service from its private key", async () => {
-  const control = new TorControl();
+  const control = new TorControl(controlOptions);
   await control.connect();
 
   const created = await control.addOnion();
@@ -114,13 +113,13 @@ test("creates and restores a service from its private key", async () => {
 });
 
 test("surfaces a rejected command", async () => {
-  const control = new TorControl();
+  const control = new TorControl(controlOptions);
   await control.connect();
   await expect(control.addOnion("BADKEY")).rejects.toThrow(/Invalid key/);
   control.disconnect();
 });
 
 test("rejects commands while disconnected", async () => {
-  const control = new TorControl();
+  const control = new TorControl(controlOptions);
   await expect(control.info()).rejects.toThrow(/not connected/);
 });
