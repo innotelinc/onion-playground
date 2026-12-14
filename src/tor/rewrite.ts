@@ -99,6 +99,13 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
 
   out = keepFormTarget(out);
 
+  // TEMP DEBUG: record the file and line of every page error so it can be read back.
+  if (!options.safe) {
+    const trap =
+      '<script>window.__proxyErrors=[];window.addEventListener("error",function(e){try{window.__proxyErrors.push({message:e.message,file:e.filename,line:e.lineno,column:e.colno,stack:(e.error&&e.error.stack)||""});}catch(x){}},true);</script>';
+    if (/<head[^>]*>/i.test(out)) out = out.replace(/<head[^>]*>/i, (tag) => tag + trap);
+  }
+
   return out;
 }
 
