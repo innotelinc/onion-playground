@@ -484,6 +484,14 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
 
   const safe = url.searchParams.get("safe") !== "0";
   const method = req.method === "POST" ? "POST" : "GET";
+
+  // Fields from a submitted GET form belong to the target page, not to the proxy.
+  const extra = [...url.searchParams].filter(([key]) => key !== "u" && key !== "safe");
+  if (method === "GET" && extra.length) {
+    const next = new URL(target);
+    for (const [key, value] of extra) next.searchParams.append(key, value);
+    target = next.toString();
+  }
   const headers = new Headers();
   headers.set("accept", req.headers.get("accept") ?? "text/html,application/xhtml+xml,*/*;q=0.8");
   headers.set("accept-language", "en-US,en;q=0.9");
