@@ -474,6 +474,22 @@ route("GET", "/api/assets/:id", ({ params }) => {
 
 /* -------------------------------- proxy -------------------------------- */
 
+/** A proxied path can end up inside another target when scripts join base and path. */
+function unwrapTarget(value: string): string {
+  let current = value;
+  for (let i = 0; i < 3; i += 1) {
+    try {
+      const parsed = new URL(current);
+      const match = /^\/+(?:p\/)?(https?)\/([^/]+)(\/.*)?$/.exec(parsed.pathname);
+      if (!match) break;
+      current = `${match[1]}://${match[2]}${match[3] ?? "/"}${parsed.search}`;
+    } catch {
+      break;
+    }
+  }
+  return current;
+}
+
 /** Read /p/<scheme>/<host><path>?<query> into a target address. */
 function pathProxyTarget(url: URL): { target: string; safe: boolean } | null {
   const rest = url.pathname.slice(3);
@@ -499,10 +515,10 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
   let safe: boolean;
   try {
     if (pathTarget) {
-      target = normalizeUrl(pathTarget.target);
+      target = normalizeUrl(unwrapTarget(pathTarget.target));
       safe = pathTarget.safe;
     } else {
-      target = normalizeUrl(url.searchParams.get("u") ?? "");
+      target = normalizeUrl(unwrapTarget(url.searchParams.get("u") ?? ""));
       safe = url.searchParams.get("safe") !== "0";
     }
   } catch (error) {
