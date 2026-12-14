@@ -515,10 +515,12 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
     } catch {
       return fail(502, "The site sent an invalid redirect");
     }
-    return Response.redirect(
-      new URL(`/proxy?u=${encodeURIComponent(next)}${safe ? "" : "&safe=0"}`, req.url).toString(),
-      302,
-    );
+    // Keep the redirect relative. Behind the TLS proxy req.url is http, and an
+    // absolute http Location is blocked as mixed content inside the https page.
+    return new Response(null, {
+      status: 302,
+      headers: { location: `/proxy?u=${encodeURIComponent(next)}${safe ? "" : "&safe=0"}` },
+    });
   }
 
   const responseType = (response.headers.get("content-type") ?? "application/octet-stream").toLowerCase();
