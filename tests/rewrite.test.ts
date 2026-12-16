@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pathProxyTarget, rewriteScript, unwrapTarget } from "../src/tor/rewrite";
+import { pathProxyTarget, rewriteHtml, rewriteScript, unwrapTarget } from "../src/tor/rewrite";
 
 const scriptUrl = "https://metrics.torproject.org/js/rs/app.js?v31";
 
@@ -58,4 +58,18 @@ test("lifts an inner address when the join used one slash", () => {
 
 test("leaves an ordinary address alone", () => {
   expect(unwrapTarget("https://metrics.torproject.org/rs.html")).toBe("https://metrics.torproject.org/rs.html");
+});
+
+test("keeps a template placeholder in a root path", () => {
+  const html = "<img class=\"tip\" src=\"/images/cc/<%= relay.get('country') %>.png\" alt=\"<%= relay.get('countryname') %>\">";
+  expect(rewriteHtml(html, "https://metrics.torproject.org/templates/rs/search/do.html", { safe: false })).toBe(
+    "<img class=\"tip\" src=\"/p/https/metrics.torproject.org/images/cc/<%= relay.get('country') %>.png?safe=0\" alt=\"<%= relay.get('countryname') %>\">",
+  );
+});
+
+test("keeps a template placeholder when safe mode is on", () => {
+  const html = '<img src="https://metrics.torproject.org/images/flags/<%= flag[1] %>.png">';
+  expect(rewriteHtml(html, "https://metrics.torproject.org/rs.html", { safe: true })).toBe(
+    '<img src="/p/https/metrics.torproject.org/images/flags/<%= flag[1] %>.png">',
+  );
 });

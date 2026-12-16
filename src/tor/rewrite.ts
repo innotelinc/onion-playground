@@ -15,6 +15,49 @@ export function pathProxyUrl(url: string, safe: boolean): string {
   return `/p/${parsed.protocol.replace(":", "")}/${parsed.host}${parsed.pathname}${query}`;
 }
 
+function hasTemplateMarker(value: string): boolean {
+  return /<%|%>|\{\{|\}\}|\$\{/.test(value);
+}
+
+/**
+ * Point a template URL (one that still holds a placeholder such as
+ * `<%= relay.get('country') %>`) at the path proxy, without encoding the
+ * placeholder. The page script fills it in later, and the browser then asks
+ * the proxy for the real file.
+ */
+function templateProxyUrl(raw: string, pageUrl: string, safe: boolean): string | null {
+  const value = raw.trim();
+  if (!value || value.startsWith("/p/")) return null;
+  let scheme: string;
+  let host: string;
+  let rest: string;
+  const absolute = /^(https?):\/\/([^/?#]+)(.*)$/i.exec(value);
+  const protocolRelative = /^\/\/([^/?#]+)(.*)$/.exec(value);
+  if (absolute) {
+    scheme = absolute[1].toLowerCase();
+    host = absolute[2];
+    rest = absolute[3] || "/";
+  } else if (protocolRelative) {
+    const base = new URL(pageUrl);
+    scheme = base.protocol.replace(":", "");
+    host = protocolRelative[1];
+    rest = protocolRelative[2] || "/";
+  } else if (value.startsWith("/")) {
+    const base = new URL(pageUrl);
+    scheme = base.protocol.replace(":", "");
+    host = base.host;
+    rest = value;
+  } else {
+    return null;
+  }
+  if (scheme !== "http" && scheme !== "https") return null;
+  const cut = rest.indexOf("?");
+  const path = cut < 0 ? rest : rest.slice(0, cut);
+  const query = cut < 0 ? "" : rest.slice(cut + 1);
+  const tail = [query, safe ? "" : "safe=0"].filter(Boolean).join("&");
+  return `/p/${scheme}/${host}${path}${tail ? `?${tail}` : ""}`;
+}
+
 function resolve(raw: string, base: string): string | null {
   const value = raw.trim();
   if (!value) return null;
@@ -62,6 +105,13 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
     (match, attr: string, _quoted: string, doubleQuoted?: string, singleQuoted?: string, bare?: string) => {
       const value = doubleQuoted ?? singleQuoted ?? bare ?? "";
       if (!value || SKIP_SCHEME.test(value)) return match;
+      // A template (for example Underscore) fills in this value after the page
+      // loads. Keep the markers as they are, or they get URL-encoded and stay
+      // literal in the rendered page.
+      if (hasTemplateMarker(value)) {
+        const templated = templateProxyUrl(value, pageUrl, options.safe);
+        return templated ? `${attr}="${templated}"` : match;
+      }
       const target = resolve(value, pageUrl);
       if (!target) return match;
       return `${attr}="${proxiedUrl(target, options.safe)}"`;
@@ -70,6 +120,7 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
 
   out = out.replace(/\bsrcset\s*=\s*("([^"]*)"|'([^']*)')/gi, (_match, _quoted, doubleQuoted, singleQuoted) => {
     const value = (doubleQuoted ?? singleQuoted ?? "") as string;
+    if (hasTemplateMarker(value)) return `srcset="${value}"`;
     const parts = value.split(",").map((part) => {
       const [url, ...descriptors] = part.trim().split(/\s+/);
       const target = url ? resolve(url, pageUrl) : null;
@@ -79,6 +130,7 @@ export function rewriteHtml(html: string, pageUrl: string, options: { safe: bool
   });
 
   out = out.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (match, _quote: string, value: string) => {
+    if (hasTemplateMarker(value)) return match;
     const target = resolve(value, pageUrl);
     return target ? `url("${proxiedUrl(target, options.safe)}")` : match;
   });
