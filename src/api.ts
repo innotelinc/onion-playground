@@ -53,6 +53,7 @@ import {
   rewriteScript,
   unwrapTarget,
 } from "./tor/rewrite";
+import { cacheGet, cachePut } from "./tor/cache";
 import { torFetch } from "./tor/fetch";
 import { tor } from "./tor/manager";
 import { escapeHtml, fail, formatBytes, json, normalizeUrl, now } from "./util";
@@ -507,6 +508,27 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
     for (const [key, value] of extra) next.searchParams.append(key, value);
     target = next.toString();
   }
+
+  const dest = (req.headers.get("sec-fetch-dest") ?? "").toLowerCase();
+  const cacheKey = method === "GET" ? `${safe ? "1" : "0"}|${target}` : null;
+  if (cacheKey) {
+    const cached = cacheGet(cacheKey);
+    if (cached) {
+      return new Response(cached.body.buffer as ArrayBuffer, {
+        status: cached.status,
+        headers: {
+          "content-type": cached.contentType,
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": contentSecurityPolicy(safe),
+        },
+      });
+    }
+  }
+  const canStore = (cacheKey: string | null, response: Response): cacheKey is string =>
+    Boolean(cacheKey) && response.status === 200 && !response.headers.has("set-cookie");
+
   const headers = new Headers();
   headers.set("accept", req.headers.get("accept") ?? "text/html,application/xhtml+xml,*/*;q=0.8");
   headers.set("accept-language", "en-US,en;q=0.9");
@@ -569,12 +591,31 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
     const html = rewriteHtml(raw, target, { safe });
     const title = pageTitle(raw) || target;
     addHistory(target, title);
+    // A page script often pulls HTML templates (dest "empty"). Cache those,
+    // but never a page or frame load: it can be different for every visitor.
+    if (dest === "empty" && canStore(cacheKey, response)) {
+      cachePut(cacheKey, {
+        body: new TextEncoder().encode(html),
+        contentType: "text/html; charset=utf-8",
+        status: response.status,
+        expires: Date.now() + 10 * 60 * 1000,
+      });
+    }
     return new Response(html, { status: response.status, headers: { ...extraHeaders, "content-type": "text/html; charset=utf-8" } });
   }
 
   if (responseType.includes("text/css")) {
     const css = await response.text();
-    return new Response(rewriteCss(css, target, safe), {
+    const rewritten = rewriteCss(css, target, safe);
+    if (canStore(cacheKey, response)) {
+      cachePut(cacheKey, {
+        body: new TextEncoder().encode(rewritten),
+        contentType: "text/css; charset=utf-8",
+        status: response.status,
+        expires: Date.now() + 10 * 60 * 1000,
+      });
+    }
+    return new Response(rewritten, {
       status: response.status,
       headers: { ...extraHeaders, "content-type": "text/css; charset=utf-8" },
     });
@@ -583,7 +624,16 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
   if (/javascript|ecmascript/.test(responseType)) {
     const source = await response.text();
     if (source.length > config.maxProxyBytes) return fail(413, "That script is too large to open");
-    return new Response(rewriteScript(source, target, safe), {
+    const rewritten = rewriteScript(source, target, safe);
+    if (canStore(cacheKey, response)) {
+      cachePut(cacheKey, {
+        body: new TextEncoder().encode(rewritten),
+        contentType: response.headers.get("content-type") ?? "text/javascript; charset=utf-8",
+        status: response.status,
+        expires: Date.now() + 10 * 60 * 1000,
+      });
+    }
+    return new Response(rewritten, {
       status: response.status,
       headers: {
         ...extraHeaders,
@@ -594,6 +644,14 @@ export async function handleProxy(req: Request, url: URL): Promise<Response> {
 
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > config.maxProxyBytes) return fail(413, "That file is too large to open");
+  if (/^(image|font)\/|^application\/(x-)?font|vnd\.ms-fontobject/.test(responseType) && canStore(cacheKey, response)) {
+    cachePut(cacheKey, {
+      body: new Uint8Array(buffer),
+      contentType: response.headers.get("content-type") ?? "application/octet-stream",
+      status: response.status,
+      expires: Date.now() + 10 * 60 * 1000,
+    });
+  }
   return new Response(buffer, {
     status: response.status,
     headers: { ...extraHeaders, "content-type": response.headers.get("content-type") ?? "application/octet-stream" },
